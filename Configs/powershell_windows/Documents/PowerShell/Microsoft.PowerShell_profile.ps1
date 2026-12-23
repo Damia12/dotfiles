@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # 0. CODIFICACIÓN DE CONSOLA (Fix para símbolos "?" en fzf, bat, eza, oh-my-posh)
 # =============================================================================
 # fzf/bat/eza escriben en UTF-8 sin importar la code page activa; si la consola
@@ -14,14 +14,6 @@
 $OutputEncoding = [Console]::InputEncoding = [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding
 
 # =============================================================================
-# 0.1 MODO ESTRICTO
-# =============================================================================
-# Convierte en error inmediato leer una variable no inicializada (en vez de
-# devolver $null en silencio) y otras fallas típicas de escritura descuidada.
-# Atrapa a tiempo bugs como usar $A cuando el parametro declarado es $All.
-Set-StrictMode -Version Latest
-
-# =============================================================================
 # 1. VARIABLES DE ENTORNO
 # =============================================================================
 $env:EDITOR = 'nvim'
@@ -32,11 +24,11 @@ $env:EDITOR = 'nvim'
 if (-not $env:HOME) { $env:HOME = $env:USERPROFILE }
 
 # Expone las herramientas GNU reales que trae Git for Windows (grep, sed, awk,
-# find, xargs, diff, etc.) con la misma sintaxis exacta que en Linux — evita
-# tener que reescribir cada una como función que traduzca a cmdlets nativos.
+# xargs, diff, etc.) con la misma sintaxis exacta que en Linux. Va al FINAL del
+# PATH para no pisar link.exe (MSVC) ni find.exe/sort.exe nativos de Windows.
 $GitUsrBin = 'C:\Program Files\Git\usr\bin'
 if ((Test-Path $GitUsrBin) -and ($env:PATH -notlike "*$GitUsrBin*")) {
-    $env:PATH = "$GitUsrBin;$env:PATH"
+    $env:PATH = "$env:PATH;$GitUsrBin"
 }
 
 # =============================================================================
@@ -106,9 +98,9 @@ function Update-ShellCache {
 Remove-Item alias:ls -ErrorAction SilentlyContinue
 
 # Reemplazo de comandos de listado con el estándar estructural de tu Linux
-function ls { eza --icons --group-directories-first $args }
-function ll { eza -lh --icons --group-directories-first $args }
-function la { eza -lah --icons --group-directories-first $args }
+function ls { eza --icons --group-directories-first @args }
+function ll { eza -lh --icons --group-directories-first @args }
+function la { eza -lah --icons --group-directories-first @args }
 function tree {
 
     # Si el usuario pasa parámetros estilo Windows (/F /A, etc.)
@@ -136,18 +128,18 @@ function qq { exit }
 function gallery {
     param(
         [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Args
+        [string[]]$Arguments = @()
     )
 
-    if ($Args.Count -gt 0) {
-        switch ($Args[0]) {
+    if ($Arguments.Count -gt 0) {
+        switch ($Arguments[0]) {
             'up' { python -m pip install --upgrade gallery-dl; return }
             'update' { python -m pip install --upgrade gallery-dl; return }
         }
     }
 
     # Si no es 'up' ni 'update', le pasa todos los argumentos directamente a gallery-dl
-    gallery-dl @Args
+    gallery-dl @Arguments
 }
 
 # which: réplica del comando Unix — imprime solo la ruta del ejecutable,
@@ -308,41 +300,94 @@ Remove-Item alias:rm -Force -ErrorAction SilentlyContinue
 function rm {
     param(
         [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Args
+        [string[]]$Arguments = @()
     )
 
     $recurse = $false
     $force = $false
     $verbose = $false
-    $paths = @()
+    $finOpciones = $false
+    $rawPaths = @()
 
-    foreach ($a in $Args) {
-        if ($a -match '^-[a-zA-Z]+$') {
-            if ($a -match 'r') { $recurse = $true }
+    foreach ($a in $Arguments) {
+        if (-not $finOpciones -and $a -eq '--') {
+            $finOpciones = $true
+        }
+        elseif (-not $finOpciones -and $a -match '^-[rRfv]+$') {
+            if ($a -match '[rR]') { $recurse = $true }
             if ($a -match 'f') { $force = $true }
             if ($a -match 'v') { $verbose = $true }
         }
-        elseif ($a -eq '--recursive') { $recurse = $true }
-        elseif ($a -eq '--force') { $force = $true }
-        elseif ($a -eq '--verbose') { $verbose = $true }
-        else { $paths += $a }
+        elseif (-not $finOpciones -and $a -eq '--recursive') { $recurse = $true }
+        elseif (-not $finOpciones -and $a -eq '--force') { $force = $true }
+        elseif (-not $finOpciones -and $a -eq '--verbose') { $verbose = $true }
+        else { $rawPaths += $a }
     }
 
-    if ($paths.Count -eq 0) {
-        Write-Warning "rm: falta un operando (ningún archivo o carpeta especificado)."
+    if ($rawPaths.Count -eq 0) {
+        if (-not $force) {
+            Write-Warning "rm: falta un operando (ningún archivo o carpeta especificado)."
+        }
         return
     }
 
-    foreach ($p in $paths) {
-        if (-not (Test-Path -LiteralPath $p)) {
+    # Expandir comodines (* o ?) igual que bash/zsh; si no hay * ni ?, tratar
+    # como ruta literal para no romper archivos con corchetes ([tag] foto.jpg).
+    $targets = @()
+    foreach ($rp in $rawPaths) {
+        if ($rp -match '[\*\?]') {
+            $encontrados = @(Get-Item -Path $rp -Force -ErrorAction SilentlyContinue)
+            if ($encontrados.Count -eq 0) {
+                if (-not $force) {
+                    Write-Error "rm: no se puede eliminar '$rp': no existe el archivo o directorio"
+                }
+                continue
+            }
+            foreach ($m in $encontrados) { $targets += $m.FullName }
+        }
+        else {
+            $targets += $rp
+        }
+    }
+
+    foreach ($p in $targets) {
+        $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) {
             if (-not $force) {
                 Write-Error "rm: no se puede eliminar '$p': no existe el archivo o directorio"
             }
             continue
         }
 
+        # Blindaje para enlaces simbólicos y junctions: se elimina solo el
+        # puntero, nunca se entra recursivamente ni con robocopy /MIR.
+        $esEnlace = ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+        if ($esEnlace) {
+            try {
+                if ($item.PSIsContainer) {
+                    [IO.Directory]::Delete($item.FullName)
+                }
+                else {
+                    [IO.File]::Delete($item.FullName)
+                }
+                if ($verbose) { Write-Host "eliminado enlace '$p'" }
+            }
+            catch {
+                if (-not $force) {
+                    Write-Error "rm: no se pudo eliminar el enlace '$p': $_"
+                }
+            }
+            continue
+        }
+
+        # Igual que en Linux: no borrar directorios reales si no se pasó -r.
+        if ($item.PSIsContainer -and -not $recurse) {
+            Write-Error "rm: no se puede eliminar '$p': es un directorio (usa -r)"
+            continue
+        }
+
         $removeParams = @{
-            LiteralPath = $p
+            LiteralPath = $item.FullName
             Confirm     = $false
             ErrorAction = if ($force) { 'SilentlyContinue' } else { 'Continue' }
         }
@@ -351,24 +396,18 @@ function rm {
 
         Remove-Item @removeParams
 
-        # PowerShell a veces "termina" sin error pero deja restos si el
-        # directorio tiene archivos bloqueados, muy largos, o de solo lectura.
-        # Verificamos y, si sigue existiendo, forzamos con robocopy (truco
-        # estándar en Windows para vaciar carpetas tercas) antes de reintentar.
-        if (Test-Path -LiteralPath $p) {
-            if ((Get-Item -LiteralPath $p -Force).PSIsContainer) {
-                $empty = Join-Path $env:TEMP ("rm_empty_" + [guid]::NewGuid())
-                New-Item -ItemType Directory -Path $empty | Out-Null
-                robocopy $empty $p /MIR /NFL /NDL /NJH /NJS | Out-Null
-                Remove-Item -LiteralPath $empty -Recurse -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $p -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
-            }
-            if (Test-Path -LiteralPath $p) {
-                Write-Warning "rm: '$p' no se pudo eliminar por completo (revisa permisos o archivos en uso)."
-            }
-            elseif ($verbose) {
-                Write-Host "eliminado '$p'"
-            }
+        # Fallback con robocopy SOLO cuando se pidió -r sobre una carpeta real.
+        # /SJ /SL evitan seguir junctions o symlinks que hubiera adentro.
+        if ($recurse -and $item.PSIsContainer -and (Test-Path -LiteralPath $item.FullName)) {
+            $empty = Join-Path $env:TEMP ("rm_empty_" + [guid]::NewGuid())
+            New-Item -ItemType Directory -Path $empty | Out-Null
+            robocopy $empty $item.FullName /MIR /SJ /SL /NFL /NDL /NJH /NJS | Out-Null
+            Remove-Item -LiteralPath $empty -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $item.FullName -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+        }
+
+        if (Test-Path -LiteralPath $item.FullName) {
+            Write-Warning "rm: '$p' no se pudo eliminar por completo (revisa permisos o archivos en uso)."
         }
         elseif ($verbose) {
             Write-Host "eliminado '$p'"
@@ -379,12 +418,13 @@ function rm {
 # Réplica exacta de tu función fz de Fedora (Buscador + Bat Preview + NeoVim)
 function fz {
     param($Directory = ".")
-    if (Get-Command fd, fzf, bat, nvim -ErrorAction SilentlyContinue) {
+    $faltan = @(@('fd', 'fzf', 'bat', 'nvim') | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    if ($faltan.Count -eq 0) {
         $file = fd --type f --hidden --exclude .git . $Directory | fzf --preview 'bat --style=numbers --color=always {} 2>$null'
         if ($file) { nvim $file }
     }
     else {
-        Write-Warning "Asegúrate de tener instalados fd, fzf, bat y nvim en tu PATH."
+        Write-Warning "Faltan en el PATH: $($faltan -join ', ')."
     }
 }
 
@@ -412,6 +452,8 @@ function zip {
         $items = Get-ChildItem -File -Filter $Filter
     }
 
+    $items = @($items | Where-Object { $_.PSIsContainer -or $_.Extension -ne '.zip' })
+
     foreach ($item in $items) {
 
         $zipName = if ($item.PSIsContainer) {
@@ -424,7 +466,7 @@ function zip {
         7z a -tzip -mx0 $zipName $item.FullName
 
         if ($Delete -and $LASTEXITCODE -eq 0) {
-            Remove-Item $item.FullName -Recurse:$item.PSIsContainer -Force
+            Remove-Item -LiteralPath $item.FullName -Recurse:$item.PSIsContainer -Force
         }
     }
 }
