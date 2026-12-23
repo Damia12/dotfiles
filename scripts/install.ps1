@@ -271,20 +271,74 @@ if ($Force) { $argsTuckr += '--force' }
 
 if ($DryRun) {
     Write-Host "    [dry-run] correria: tuckr $($argsTuckr -join ' ')"
-    Write-Host "`nDry-run terminado. Nada fue modificado." -ForegroundColor Magenta
-    exit 0
+}
+else {
+    tuckr @argsTuckr
+    if ($LASTEXITCODE -ne 0) {
+        Write-Falla "'tuckr set' termino con errores."
+        exit 1
+    }
 }
 
-tuckr @argsTuckr
-if ($LASTEXITCODE -ne 0) {
-    Write-Falla "'tuckr set' termino con errores."
-    exit 1
+# ---------------------------------------------------------------------------
+# 6. Enlace compartido de reglas para Antigravity (sin symlinks dentro de Git)
+# ---------------------------------------------------------------------------
+# Antigravity lee ~\.gemini\config\AGENTS.md como reglas globales. Se apunta
+# directo al CLAUDE.md de Configs\claude para compartir un unico archivo real
+# entre Claude Code y Antigravity, sin guardar symlinks en Git (que en Windows
+# se rompen si core.symlinks=false al clonar).
+
+Write-Paso "Enlazando reglas compartidas para Antigravity"
+
+$repoDir = Split-Path -Parent $PSScriptRoot
+$origenReglas = Join-Path $repoDir 'Configs\claude\.claude\CLAUDE.md'
+$dirGemini = Join-Path $env:USERPROFILE '.gemini\config'
+$destinoAgents = Join-Path $dirGemini 'AGENTS.md'
+
+if (-not (Test-Path $origenReglas)) {
+    Write-Aviso "no se encontro $origenReglas, omito el enlace de Antigravity."
+}
+elseif (Test-Path $destinoAgents) {
+    $itemActual = Get-Item $destinoAgents -Force
+    $yaApunta = ($itemActual.LinkType -eq 'SymbolicLink') -and ($itemActual.Target -contains $origenReglas)
+
+    if ($yaApunta) {
+        Write-Ok "ya enlazado: $destinoAgents -> $origenReglas"
+    }
+    elseif ($Force) {
+        if ($DryRun) {
+            Write-Host "    [dry-run] reemplazaria enlace: $destinoAgents -> $origenReglas"
+        }
+        else {
+            Remove-Item $destinoAgents -Force
+            New-Item -ItemType SymbolicLink -Path $destinoAgents -Target $origenReglas | Out-Null
+            Write-Ok "reemplazado: $destinoAgents -> $origenReglas"
+        }
+    }
+    else {
+        Write-Aviso "$destinoAgents ya existe (usa -Force para reemplazarlo por el enlace)."
+    }
+}
+else {
+    if ($DryRun) {
+        Write-Host "    [dry-run] crearia enlace: $destinoAgents -> $origenReglas"
+    }
+    else {
+        New-Item -ItemType Directory -Path $dirGemini -Force | Out-Null
+        New-Item -ItemType SymbolicLink -Path $destinoAgents -Target $origenReglas | Out-Null
+        Write-Ok "enlazado: $destinoAgents -> $origenReglas"
+    }
+}
+
+if ($DryRun) {
+    Write-Host "`nDry-run terminado. Nada fue modificado." -ForegroundColor Magenta
+    exit 0
 }
 
 Write-Host "`nListo. Corre 'tuckr status' para confirmar." -ForegroundColor Green
 
 # ---------------------------------------------------------------------------
-# 6. Lo que no se puede automatizar
+# 7. Lo que no se puede automatizar
 # ---------------------------------------------------------------------------
 # Todo lo de abajo es autenticarse en un servicio externo. Automatizarlo
 # significaria guardar un token o una clave privada en el repo, y eso es lo
