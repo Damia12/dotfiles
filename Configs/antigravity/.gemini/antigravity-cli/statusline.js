@@ -128,9 +128,10 @@ function buildIdentity(data) {
   if (!rawName) return null;
 
   const effort = model.effort || "";
-  const cleanName = effort
+  let cleanName = effort
     ? rawName.replace(/\s*\((?:low|medium|high|xhigh|extra|max)\)\s*$/i, "").trim()
     : rawName;
+  cleanName = cleanName.replace(/^Gemini\s+(?:\d+(?:\.\d+)?\s+)?/i, "").trim();
 
   const combined = `${model.id || ""} ${model.display_name || ""}`.toLowerCase();
   const glyph = pickGlyph(combined);
