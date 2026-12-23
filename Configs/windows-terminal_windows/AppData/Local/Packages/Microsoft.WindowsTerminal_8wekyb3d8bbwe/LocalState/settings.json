@@ -1,10 +1,10 @@
 {
     "$help": "https://aka.ms/terminal-documentation",
     "$schema": "https://aka.ms/terminal-profiles-schema",
-    "actions": 
+    "actions":
     [
         {
-            "command": 
+            "command":
             {
                 "action": "sendInput",
                 "input": "\n"
@@ -13,11 +13,13 @@
         }
     ],
     "alwaysShowTabs": true,
+    "centerOnLaunch": true,
     "copyFormatting": "none",
     "copyOnSelect": false,
     "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
-    "initialCols": 90,
-    "keybindings": 
+    "initialCols": 120,
+    "initialRows": 35,
+    "keybindings":
     [
         {
             "id": "User.sendInput.DFCDAF06",
@@ -40,19 +42,20 @@
             "keys": "ctrl+shift+f"
         }
     ],
-    "newTabMenu": 
+    "launchMode": "default",
+    "newTabMenu":
     [
         {
             "type": "remainingProfiles"
         }
     ],
-    "profiles": 
+    "profiles":
     {
-        "defaults": 
+        "defaults":
         {
             "colorScheme": "Eldritch",
             "cursorShape": "filledBox",
-            "font": 
+            "font":
             {
                 "cellWidth": "0.53",
                 "face": "JetBrainsMono Nerd Font Mono",
@@ -61,7 +64,7 @@
             },
             "padding": "20,20,8,8"
         },
-        "list": 
+        "list":
         [
             {
                 "commandline": "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoLogo",
@@ -82,7 +85,7 @@
                 "source": "Windows.Terminal.Azure"
             },
             {
-                "commandline": "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" --NoLogo",
+                "commandline": "pwsh.exe --NoLogo",
                 "cursorShape": "bar",
                 "elevate": false,
                 "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
@@ -112,7 +115,7 @@
             }
         ]
     },
-    "schemes": 
+    "schemes":
     [
         {
             "background": "#212337",
@@ -140,23 +143,23 @@
     ],
     "showTabsInTitlebar": true,
     "tabWidthMode": "titleLength",
-    "themes": 
+    "themes":
     [
         {
             "name": "Eldritch",
-            "tab": 
+            "tab":
             {
                 "background": "#212337FF",
                 "iconStyle": "default",
                 "showCloseButton": "hover",
                 "unfocusedBackground": null
             },
-            "tabRow": 
+            "tabRow":
             {
                 "background": "#171928FF",
                 "unfocusedBackground": "#171928FF"
             },
-            "window": 
+            "window":
             {
                 "applicationTheme": "dark",
                 "experimental.rainbowFrame": false,

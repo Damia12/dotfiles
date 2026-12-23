@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "lines": [
     [
       {
@@ -7,7 +7,7 @@
         "type": "git-root-dir",
         "color": "hex:04D1F9",
         "metadata": {
-          "hideNoGit": "true"
+          "hide": "no-git"
         }
       },
       {
@@ -22,7 +22,7 @@
         "character": "",
         "color": "hex:A48CF2",
         "metadata": {
-          "hideNoGit": "true"
+          "hide": "no-git"
         },
         "rawValue": true
       },
@@ -33,7 +33,7 @@
         "color": "hex:F16C75",
         "rawValue": false,
         "metadata": {
-          "hideNoGit": "true"
+          "hide": "no-git"
         }
       },
       {

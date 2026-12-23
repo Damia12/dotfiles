@@ -1,5 +1,5 @@
 {
-  "model": "opus",
+  "model": "sonnet",
   "statusLine": {
     "type": "command",
     "command": "ccstatusline",
@@ -18,7 +18,10 @@
       "effortLevel": "xhigh"
     },
     "claude-sonnet-5": {
-      "effortLevel": "medium"
+      "effortLevel": "high"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "high"
     }
   },
   "askUserQuestionTimeout": "never",
